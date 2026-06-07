@@ -11,43 +11,88 @@ def localize_bot():
         "camera_matrix_trace": 0.0,
         "markers": {}
     }
-
+    
     # ==========================================
     # STEP 1: Camera Calibration
     # ==========================================
-    # TODO: Define the real-world 3D coordinates for the checkerboard corners (9x6 grid, 2.5cm square size)
-    
-    # TODO: Use glob to read all images from the 'calibration_images' folder
-    
-    # TODO: Loop through the images, convert to grayscale, and use cv2.findChessboardCorners()
-    
-    # TODO: Use cv2.calibrateCamera() to calculate the camera matrix (mtx) and distortion coefficients (dist)
-    
-    # TODO: Calculate the trace of the camera matrix (sum of the main diagonal elements)
-    # result["camera_matrix_trace"] = round(trace_value, 2)
+    CHECKERBOARD = (9, 6)
+    SQUARE_SIZE = 2.5  # cm
 
+    objp = np.zeros((CHECKERBOARD[0] * CHECKERBOARD[1], 3), np.float32)
+    objp[:, :2] = np.mgrid[0:CHECKERBOARD[0], 0:CHECKERBOARD[1]].T.reshape(-1, 2) * SQUARE_SIZE
+
+    objpoints = [] 
+    imgpoints = [] 
+
+    images = glob.glob('calibration_images/*.png')
+    
+    gray_shape = None
+
+    for fname in images:
+        img = cv2.imread(fname)
+        if img is None:
+            continue
+            
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        gray_shape = gray.shape[::-1]
+        
+        ret, corners = cv2.findChessboardCorners(gray, CHECKERBOARD, None)
+
+        if ret == True:
+            objpoints.append(objp)
+            imgpoints.append(corners)
+
+    if len(objpoints) > 0:
+        ret, mtx, dist, rvecs, tvecs = cv2.calibrateCamera(objpoints, imgpoints, gray_shape, None, None)
+        
+        trace_value = np.trace(mtx)
+        result["camera_matrix_trace"] = round(float(trace_value), 2)
+    else:
+        print("Error: No checkerboard corners found in the calibration images.")
+        return result
 
     # ==========================================
     # STEP 2: Image Undistortion
     # ==========================================
-    # TODO: Read the target image 'test_images/test_arena.png'
-    
-    # TODO: Use cv2.undistort() with your calculated mtx and dist to fix the image
+    test_img = cv2.imread('test_images/test_arena.jpg') 
+    if test_img is None:
+        print("Error: Could not read test_arena.jpg")
+        return result
 
+    undistorted_img = cv2.undistort(test_img, mtx, dist, None, mtx)
 
     # ==========================================
     # STEP 3: ArUco Detection & Pose Estimation
     # ==========================================
-    # TODO: Initialize the ArUco detector for DICT_4X4_50
+    dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    parameters = cv2.aruco.DetectorParameters()
+    detector = cv2.aruco.ArucoDetector(dictionary, parameters)
     
-    # TODO: Detect markers in the UNDISTORTED image
+    corners, ids, rejected = detector.detectMarkers(undistorted_img)
     
-    # TODO: For each detected marker, use cv2.solvePnP() to estimate its pose
-    # Hint: You need the real-world 3D coordinates of the marker corners (Marker size is 5.0 cm)
-    
-    # TODO: Extract the z-distance and x-offset from the translation vector (tvec)
-    # Populate the result dictionary in the format: result["markers"]["id_<num>"] = {"distance_z": <val>, "x_offset": <val>}
+    if ids is not None:
+        MARKER_SIZE = 5.0
+        marker_3d_edges = np.array([
+            [-MARKER_SIZE / 2,  MARKER_SIZE / 2, 0],
+            [ MARKER_SIZE / 2,  MARKER_SIZE / 2, 0],
+            [ MARKER_SIZE / 2, -MARKER_SIZE / 2, 0],
+            [-MARKER_SIZE / 2, -MARKER_SIZE / 2, 0]
+        ], dtype=np.float32)
 
+        for i in range(len(ids)):
+            marker_id = int(ids[i][0])
+            marker_corners = corners[i][0]
+            
+            success, rvec, tvec = cv2.solvePnP(marker_3d_edges, marker_corners, mtx, dist)
+            
+            if success:
+                z_dist = round(float(tvec[2][0]), 1)
+                x_offset = round(float(tvec[0][0]), 1)
+                
+                result["markers"][f"id_{marker_id}"] = {
+                    "distance_z": z_dist,
+                    "x_offset": x_offset
+                }
 
     # ==========================================
     # SORT MARKERS BY ARUCO ID
