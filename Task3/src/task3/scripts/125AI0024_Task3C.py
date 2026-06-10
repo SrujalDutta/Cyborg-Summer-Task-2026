@@ -180,23 +180,33 @@ class Task3C(Node):
         # ==================================
         # STUDENT SECTION
         # ==================================
-
-        #
-        # Objective:
-        # Catch turtle1
-        #
-        # Available:
-        # self.thief_pose
-        # self.police_pose
-        # self.police_pub
-        #
-        # Publish velocity commands
-        # using self.police_pub
-        #
-        # Do not modify thief logic.
-        #
-
-        pass
+        p_dx = self.thief_pose.x - self.police_pose.x
+        p_dy = self.thief_pose.y - self.police_pose.y
+        p_dist = math.sqrt(p_dx * p_dx + p_dy * p_dy)
+        police_cmd = Twist()
+        if p_dist < 0.5:
+            thief_cmd.linear.x = 0.0
+            thief_cmd.angular.z = 0.0
+            self.thief_pub.publish(thief_cmd)
+            police_cmd.linear.x = 0.0
+            police_cmd.angular.z = 0.0
+            self.police_pub.publish(police_cmd)
+            self.timer.cancel()
+            rclpy.shutdown()
+            return
+        desired_theta_p = math.atan2(p_dy, p_dx)
+        angle_error_p = desired_theta_p - self.police_pose.theta
+        while angle_error_p > math.pi:
+            angle_error_p -= 2 * math.pi
+        while angle_error_p < -math.pi:
+            angle_error_p += 2 * math.pi
+        if abs(angle_error_p) > 0.2:
+            police_cmd.linear.x = 0.0
+            police_cmd.angular.z = 8.0 * angle_error_p
+        else:
+            police_cmd.linear.x = 2.5 * p_dist
+            police_cmd.angular.z = 8.0 * angle_error_p
+        self.police_pub.publish(police_cmd)
 
 
 def main(args=None):

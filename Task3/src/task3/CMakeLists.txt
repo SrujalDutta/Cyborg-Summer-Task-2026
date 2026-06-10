@@ -29,12 +29,12 @@ install(
 install(
   PROGRAMS
 
-  scripts/Task3A.py
-  scripts/BonusTask3A.py
-  scripts/Task3B.py
-  scripts/Task3C.py
-  scripts/Task3D_server.py
-  scripts/Task3D_client.py
+  scripts/125AI0024_Task3A.py
+  scripts/125AI0024_BonusTask3A.py
+  scripts/125AI0024_Task3B.py
+  scripts/125AI0024_Task3C.py
+  scripts/125AI0024_Task3D_server.py
+  scripts/125AI0024_Task3D_client.py
 
   DESTINATION lib/${PROJECT_NAME}
 )
